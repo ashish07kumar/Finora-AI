@@ -1,0 +1,18 @@
+# Local environment files (never commit secrets)
+.env
+.env.local
+.env.*.local
+backend/moneyhad/.env
+backend/moneyhad/.env.local
+frontend/moneyhad-frontend/.env
+frontend/moneyhad-frontend/.env.local
+
+# Build outputs
+backend/moneyhad/target/
+frontend/moneyhad-frontend/dist/
+frontend/moneyhad-frontend/node_modules/
+
+# IDE
+.vscode/
+.idea/
+*.iml

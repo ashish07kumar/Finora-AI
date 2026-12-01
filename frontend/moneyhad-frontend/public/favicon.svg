@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="finoraBg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1"/>
+      <stop offset="55%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#14B8A6"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#finoraBg)"/>
+  <!-- Growth bars -->
+  <rect x="14" y="36" width="7" height="14" rx="2.5" fill="white" fill-opacity="0.7"/>
+  <rect x="25" y="28" width="7" height="22" rx="2.5" fill="white" fill-opacity="0.88"/>
+  <rect x="36" y="19" width="7" height="31" rx="2.5" fill="white"/>
+  <!-- Upward growth curve -->
+  <path d="M15 31L26 23L35 26L48 14" stroke="#A7F3D0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- AI Spark -->
+  <path d="M49 9L50.8 13.2L55 15L50.8 16.8L49 21L47.2 16.8L43 15L47.2 13.2L49 9Z" fill="#FFFFFF"/>
+</svg>
