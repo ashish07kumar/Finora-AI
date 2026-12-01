@@ -34,6 +34,7 @@ A production-quality full-stack AI personal finance management application built
 - SQL migration scripts (run manually after review):
   - `backend/moneyhad/src/main/resources/db/migration_reconcile_duplicate_budgets.sql` — Preview, backup (`budgets_backup_20261130`), reconcile duplicate `budgets` rows keeping `MAX(id)`, and add `uk_budgets_email` unique constraint.
   - `backend/moneyhad/src/main/resources/db/migration_ai_conversations.sql` — Non-destructive creation of `ai_conversations` and `ai_messages` tables + indexes.
+- `backend/moneyhad/src/main/resources/db/migration_otp_and_token_version.sql` — Non-destructive creation of `otp_verifications` table + `users.token_version` column for PostgreSQL OTP storage and JWT invalidation on password reset.
 
 ---
 
@@ -48,8 +49,12 @@ Copy `.env.example` to `.env.local` (never commit `.env.local`):
 | `SPRING_DATASOURCE_PASSWORD` | Yes | — | Database password |
 | `APP_JWT_SECRET` | Recommended | Dev fallback | 256-bit hex secret |
 | `APP_FRONTEND_ORIGIN` | No | `http://localhost:5173` | Allowed CORS origin |
-| `SPRING_MAIL_USERNAME` | For OTP | — | Gmail address |
-| `SPRING_MAIL_PASSWORD` | For OTP | — | Gmail App Password |
+| `SPRING_MAIL_USERNAME` | Local SMTP | — | Gmail address (when `EMAIL_PROVIDER=smtp`) |
+| `SPRING_MAIL_PASSWORD` | Local SMTP | — | Gmail App Password |
+| `EMAIL_PROVIDER` | No | `smtp` | `smtp` (local) or `brevo` (Render HTTPS REST API) |
+| `BREVO_API_KEY` | Production | — | Brevo transactional API key (when `EMAIL_PROVIDER=brevo`) |
+| `BREVO_SENDER_EMAIL` | Production | — | Verified sender email in Brevo |
+| `BREVO_SENDER_NAME` | No | `Finora AI` | Sender display name |
 | `GEMINI_API_KEY` | For Gemini AI | `""` (fallback) | Google AI Studio API key |
 | `GEMINI_MODEL` | No | `gemini-2.5-flash` | Gemini Flash text model |
 | `VITE_API_BASE_URL` | No | `http://localhost:8080` | Backend API base URL |
@@ -58,7 +63,7 @@ Copy `.env.example` to `.env.local` (never commit `.env.local`):
 
 ## API Endpoints
 
-- **Auth**: `POST /api/auth/register`, `POST /api/auth/verify-otp`, `POST /api/auth/resend-otp`, `POST /api/auth/login`
+- **Auth**: `POST /api/auth/register`, `POST /api/auth/verify-otp`, `POST /api/auth/resend-otp`, `POST /api/auth/login`, `POST /api/auth/forgot-password`, `POST /api/auth/verify-reset-otp`, `POST /api/auth/reset-password`
 - **Dashboard & AI Insights**: `GET /api/dashboard`, `GET /api/dashboard/suggestion`, `GET /api/dashboard/insights`, `GET /api/dashboard/ai-insights`
 - **AI Copilot**: `POST /api/ai/chat`, `GET /api/ai/conversations`, `POST /api/ai/conversations`, `GET /api/ai/conversations/{id}/messages`, `PATCH /api/ai/conversations/{id}`, `DELETE /api/ai/conversations/{id}`, `POST /api/ai/refresh`
 - **Intelligence**: `GET /api/intelligence/overview` (alerts, statistical anomalies, forecasts, health score breakdown)

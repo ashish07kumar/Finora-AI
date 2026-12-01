@@ -186,6 +186,12 @@ function Login() {
                 </div>
               </div>
 
+              <div className="flex items-center justify-end">
+                <Link to="/forgot-password" className="text-xs font-semibold text-indigo-300 hover:underline">
+                  Forgot Password?
+                </Link>
+              </div>
+
               <button
                 disabled={loading}
                 className="w-full py-4 rounded-xl font-semibold text-white transition-all duration-300 relative overflow-hidden"

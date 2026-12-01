@@ -4,6 +4,7 @@ import api from "../services/api";
 import { toast } from "react-toastify";
 import FinoraLogo from "../components/FinoraLogo";
 import Footer from "../components/Footer";
+import PasswordStrengthMeter, { evaluatePasswordStrength } from "../components/PasswordStrengthMeter";
 
 const fields = [
   {
@@ -62,14 +63,25 @@ function Register() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const strength = evaluatePasswordStrength(formData.password);
+    if (!strength.valid) {
+      toast.error("Password must be at least 8 characters with uppercase, lowercase, and a number.");
+      return;
+    }
     setLoading(true);
     try {
       const response = await api.post("/api/auth/register", formData);
-      toast.success(response.data);
+      const msg = String(response.data);
+      if (msg.toLowerCase().includes("already registered")) {
+        toast.error(msg);
+        setLoading(false);
+        return;
+      }
+      toast.success(msg);
       setLoading(false);
-      navigate("/verify-otp");
+      navigate(`/verify-otp?email=${encodeURIComponent(formData.email.trim())}`);
     } catch (error) {
-      toast.error(error.response?.data || error.message);
+      toast.error(error.response?.data?.message || error.response?.data || error.message);
       setLoading(false);
     }
   };
@@ -161,6 +173,7 @@ function Register() {
                         style={{ background: "rgba(255,255,255,0.06)", border: "1.5px solid rgba(255,255,255,0.1)", outline: "none" }}
                       />
                     </div>
+                    {field.name === "password" && <PasswordStrengthMeter password={formData.password} />}
                   </div>
                 ))}
               </div>

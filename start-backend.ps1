@@ -107,10 +107,20 @@ try {
         Write-Host "  [WARN]    APP_JWT_SECRET should be at least 32 characters for HS256." -ForegroundColor Yellow
     }
 
-    $mailUserOk = Write-SecretStatus "SPRING_MAIL_USERNAME" $env:SPRING_MAIL_USERNAME
-    $mailPassOk = Write-SecretStatus "SPRING_MAIL_PASSWORD" $env:SPRING_MAIL_PASSWORD
-    if (-not ($mailUserOk -and $mailPassOk)) {
-        Write-Host "  [INFO]    Gmail SMTP credentials incomplete; OTP email delivery will not work." -ForegroundColor Yellow
+    $provider = if ([string]::IsNullOrWhiteSpace($env:EMAIL_PROVIDER)) { "smtp" } else { $env:EMAIL_PROVIDER.ToLower() }
+    Write-Host ("  [INFO]    EMAIL_PROVIDER = {0}" -f $provider) -ForegroundColor Cyan
+    if ($provider -eq "brevo") {
+        $bKeyOk = Write-SecretStatus "BREVO_API_KEY" $env:BREVO_API_KEY
+        $bSenderOk = Write-SecretStatus "BREVO_SENDER_EMAIL" $env:BREVO_SENDER_EMAIL
+        if (-not ($bKeyOk -and $bSenderOk)) {
+            Write-Host "  [INFO]    Brevo credentials incomplete; OTP email delivery will fail." -ForegroundColor Yellow
+        }
+    } else {
+        $mailUserOk = Write-SecretStatus "SPRING_MAIL_USERNAME" $env:SPRING_MAIL_USERNAME
+        $mailPassOk = Write-SecretStatus "SPRING_MAIL_PASSWORD" $env:SPRING_MAIL_PASSWORD
+        if (-not ($mailUserOk -and $mailPassOk)) {
+            Write-Host "  [INFO]    Gmail SMTP credentials incomplete; OTP email delivery will not work." -ForegroundColor Yellow
+        }
     }
 
     $geminiOk = Write-SecretStatus "GEMINI_API_KEY" $env:GEMINI_API_KEY

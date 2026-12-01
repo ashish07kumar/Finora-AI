@@ -1,9 +1,11 @@
 package com.moneyhad.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
+
 import java.util.List;
-import com.fasterxml.jackson.annotation.JsonIgnore;
+
 @Entity
 @Table(name = "users")
 @Getter
@@ -23,8 +25,6 @@ public class User {
 
     private String password;
 
-    
-
     private Double monthlyIncome;
 
     private String riskAppetite;
@@ -34,7 +34,15 @@ public class User {
     private boolean verified;
 
     private String otp;
+
+    @Column(name = "token_version")
+    private Integer tokenVersion = 0;
+
     @JsonIgnore
     @OneToMany(mappedBy = "user")
     private List<Expense> expenses;
+
+    public int getSafeTokenVersion() {
+        return tokenVersion != null ? tokenVersion : 0;
+    }
 }

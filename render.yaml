@@ -16,6 +16,18 @@ services:
       - key: SPRING_DATASOURCE_PASSWORD
         sync: false
 
+      - key: EMAIL_PROVIDER
+        value: brevo
+
+      - key: BREVO_API_KEY
+        sync: false
+
+      - key: BREVO_SENDER_EMAIL
+        sync: false
+
+      - key: BREVO_SENDER_NAME
+        value: Finora AI
+
       - key: SPRING_MAIL_USERNAME
         sync: false
 
@@ -27,6 +39,12 @@ services:
 
       - key: APP_FRONTEND_ORIGIN
         sync: false
+
+      - key: GEMINI_API_KEY
+        sync: false
+
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
 
       - key: SPRING_JPA_HIBERNATE_DDL_AUTO
         value: update
