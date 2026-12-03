@@ -11,8 +11,11 @@ import com.moneyhad.dto.SuggestionResponse;
 import com.moneyhad.entity.Expense;
 import com.moneyhad.entity.OtpVerification;
 import com.moneyhad.entity.User;
+import com.moneyhad.exception.EmailDeliveryException;
 import com.moneyhad.repository.ExpenseRepository;
 import com.moneyhad.repository.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +28,8 @@ import java.util.Map;
 
 @Service
 public class UserService {
+
+    private static final Logger log = LoggerFactory.getLogger(UserService.class);
 
     private final UserRepository userRepository;
     private final EmailService emailService;
@@ -54,26 +59,38 @@ public class UserService {
         this.rateLimiterService = rateLimiterService;
     }
 
-    @Transactional
+    /**
+     * Intentionally NOT @Transactional at the method level so Neon PostgreSQL
+     * connections are released before calling external email providers
+     * (Brevo/SMTP).
+     */
     public String registerUser(RegisterRequest request, String clientIp) {
+        long t0 = System.nanoTime();
         if (request.getEmail() == null || request.getEmail().isBlank()) {
             throw new IllegalArgumentException("Email is required");
         }
         String email = request.getEmail().trim().toLowerCase();
         validatePasswordStrength(request.getPassword());
 
+        long tLookup0 = System.nanoTime();
         User existing = userRepository.findByEmail(email).orElse(null);
+        long dbLookupMs = (System.nanoTime() - tLookup0) / 1_000_000;
+
         if (existing != null && existing.isVerified()) {
             return "Email already registered";
         }
 
         rateLimiterService.checkAndRecordOtpRequest("REG:" + email, clientIp);
 
+        long tHash0 = System.nanoTime();
+        String encodedPassword = passwordEncoder.encode(request.getPassword());
+        long hashMs = (System.nanoTime() - tHash0) / 1_000_000;
+
         // Recover existing unverified account without creating duplicate user rows
         User user = existing != null ? existing : new User();
         user.setName(request.getName());
         user.setEmail(email);
-        user.setPassword(passwordEncoder.encode(request.getPassword()));
+        user.setPassword(encodedPassword);
         user.setMonthlyIncome(request.getMonthlyIncome());
         user.setRiskAppetite(request.getRiskAppetite());
         user.setFinancialGoal(request.getFinancialGoal());
@@ -83,10 +100,27 @@ public class UserService {
             user.setTokenVersion(0);
         }
 
+        long tSave0 = System.nanoTime();
         userRepository.save(user);
-
         String otp = otpService.issueOtp(email, OtpVerification.Purpose.REGISTRATION);
-        emailService.sendVerificationOtp(email, otp);
+        long dbSaveMs = (System.nanoTime() - tSave0) / 1_000_000;
+
+        long tEmail0 = System.nanoTime();
+        try {
+            emailService.sendVerificationOtp(email, otp);
+            otpService.markDeliveryStatus(email, OtpVerification.Purpose.REGISTRATION, "DELIVERED");
+        } catch (EmailDeliveryException ex) {
+            otpService.markDeliveryStatus(email, OtpVerification.Purpose.REGISTRATION, "FAILED");
+            long emailMs = (System.nanoTime() - tEmail0) / 1_000_000;
+            log.warn(
+                    "Registration saved (dbLookup={}ms, hash={}ms, dbSave={}ms) but email delivery failed (email={}ms)",
+                    dbLookupMs, hashMs, dbSaveMs, emailMs);
+            return "Account created, but email delivery failed: " + ex.getMessage() + " Please use Resend OTP.";
+        }
+        long emailMs = (System.nanoTime() - tEmail0) / 1_000_000;
+        long totalMs = (System.nanoTime() - t0) / 1_000_000;
+        log.info("Registration timing: dbLookup={}ms, hash={}ms, dbSave={}ms, email={}ms, total={}ms",
+                dbLookupMs, hashMs, dbSaveMs, emailMs, totalMs);
 
         return existing != null
                 ? "Unverified account found. A new verification OTP has been sent to your email."
@@ -120,7 +154,6 @@ public class UserService {
         return "Account Verified Successfully";
     }
 
-    @Transactional
     public String resendOtp(String email, String clientIp) {
         if (email == null || email.isBlank()) {
             throw new IllegalArgumentException("Email is required");
@@ -136,7 +169,13 @@ public class UserService {
 
         rateLimiterService.checkAndRecordOtpRequest("REG:" + normalizedEmail, clientIp);
         String otp = otpService.issueOtp(normalizedEmail, OtpVerification.Purpose.REGISTRATION);
-        emailService.sendVerificationOtp(normalizedEmail, otp);
+        try {
+            emailService.sendVerificationOtp(normalizedEmail, otp);
+            otpService.markDeliveryStatus(normalizedEmail, OtpVerification.Purpose.REGISTRATION, "DELIVERED");
+        } catch (EmailDeliveryException ex) {
+            otpService.markDeliveryStatus(normalizedEmail, OtpVerification.Purpose.REGISTRATION, "FAILED");
+            throw ex;
+        }
 
         return "OTP Resent Successfully";
     }
@@ -165,7 +204,6 @@ public class UserService {
 
     /* ─── Forgot Password Flow ─────────────────────────────────────── */
 
-    @Transactional
     public Map<String, Object> requestPasswordReset(String rawEmail, String clientIp) {
         if (rawEmail == null || rawEmail.isBlank()) {
             throw new IllegalArgumentException("Email is required");
@@ -176,13 +214,18 @@ public class UserService {
         User user = userRepository.findByEmail(email).orElse(null);
         if (user != null && user.isVerified()) {
             String otp = otpService.issueOtp(email, OtpVerification.Purpose.PASSWORD_RESET);
-            emailService.sendPasswordResetOtp(email, otp);
+            try {
+                emailService.sendPasswordResetOtp(email, otp);
+                otpService.markDeliveryStatus(email, OtpVerification.Purpose.PASSWORD_RESET, "DELIVERED");
+            } catch (EmailDeliveryException ex) {
+                otpService.markDeliveryStatus(email, OtpVerification.Purpose.PASSWORD_RESET, "FAILED");
+                throw ex;
+            }
         }
 
         // Generic response prevents account enumeration
         return Map.of(
-                "message", "If an account with that email exists, a 6-digit password reset code has been sent."
-        );
+                "message", "If an account with that email exists, a 6-digit password reset code has been sent.");
     }
 
     @Transactional
@@ -199,8 +242,7 @@ public class UserService {
         return Map.of(
                 "valid", true,
                 "resetToken", check.resetToken(),
-                "message", "OTP verified. You may now set a new password."
-        );
+                "message", "OTP verified. You may now set a new password.");
     }
 
     @Transactional
@@ -223,7 +265,8 @@ public class UserService {
                 .orElseThrow(() -> new IllegalArgumentException("Account not found"));
 
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
-        // Increment tokenVersion so all existing JWTs for this user are immediately invalidated
+        // Increment tokenVersion so all existing JWTs for this user are immediately
+        // invalidated
         user.setTokenVersion(user.getSafeTokenVersion() + 1);
         userRepository.save(user);
 
@@ -300,8 +343,7 @@ public class UserService {
                 user.getEmail(),
                 user.getMonthlyIncome() != null ? user.getMonthlyIncome() : 0.0,
                 user.getFinancialGoal(),
-                user.getRiskAppetite()
-        );
+                user.getRiskAppetite());
     }
 
     public ProfileResponse updateProfile(String email, ProfileUpdateRequest request) {
@@ -333,7 +375,6 @@ public class UserService {
                 user.getEmail(),
                 user.getMonthlyIncome() != null ? user.getMonthlyIncome() : 0.0,
                 user.getFinancialGoal(),
-                user.getRiskAppetite()
-        );
+                user.getRiskAppetite());
     }
 }

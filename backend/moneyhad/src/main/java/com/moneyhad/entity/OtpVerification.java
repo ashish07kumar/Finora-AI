@@ -57,6 +57,9 @@ public class OtpVerification {
     @Column(name = "reset_token_used", nullable = false)
     private boolean resetTokenUsed = false;
 
+    @Column(name = "delivery_status", length = 20)
+    private String deliveryStatus = "PENDING";
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

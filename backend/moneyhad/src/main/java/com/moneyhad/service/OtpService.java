@@ -58,9 +58,22 @@ public class OtpService {
         record.setUsed(false);
         record.setInvalidated(false);
         record.setResetTokenUsed(false);
+        record.setDeliveryStatus("PENDING");
 
         otpRepository.save(record);
         return otp;
+    }
+
+    @Transactional
+    public void markDeliveryStatus(String email, OtpVerification.Purpose purpose, String status) {
+        if (email == null || email.isBlank()) return;
+        String normalizedEmail = email.trim().toLowerCase();
+        otpRepository
+                .findTopByEmailAndPurposeAndUsedFalseAndInvalidatedFalseOrderByCreatedAtDesc(normalizedEmail, purpose)
+                .ifPresent(record -> {
+                    record.setDeliveryStatus(status);
+                    otpRepository.save(record);
+                });
     }
 
     @Transactional

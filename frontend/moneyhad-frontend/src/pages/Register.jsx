@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import api from "../services/api";
+import api, { checkBackendHealth } from "../services/api";
 import { toast } from "react-toastify";
 import FinoraLogo from "../components/FinoraLogo";
 import Footer from "../components/Footer";
@@ -54,35 +54,89 @@ const fields = [
 function Register() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [progressMsg, setProgressMsg] = useState("");
+  const [submitError, setSubmitError] = useState("");
+  const [serverStatus, setServerStatus] = useState("checking"); // checking | ready | waking | error
   const [focusedField, setFocusedField] = useState(null);
+  const submittingRef = useRef(false);
   const [formData, setFormData] = useState({
     name: "", email: "", password: "", monthlyIncome: "", riskAppetite: "", financialGoal: ""
   });
 
+  const verifyServer = async () => {
+    setServerStatus("checking");
+    const slowTimer = setTimeout(() => {
+      setServerStatus((prev) => (prev === "checking" ? "waking" : prev));
+    }, 1200);
+    try {
+      const up = await checkBackendHealth();
+      setServerStatus(up ? "ready" : "error");
+    } catch {
+      setServerStatus("error");
+    } finally {
+      clearTimeout(slowTimer);
+    }
+  };
+
+  useEffect(() => {
+    verifyServer();
+  }, []);
+
   const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
+    e?.preventDefault();
+    if (loading || submittingRef.current) return;
+    if (serverStatus !== "ready") {
+      toast.info("Connecting to server, please wait a moment...");
+      return;
+    }
+
     const strength = evaluatePasswordStrength(formData.password);
     if (!strength.valid) {
       toast.error("Password must be at least 8 characters with uppercase, lowercase, and a number.");
       return;
     }
+
+    submittingRef.current = true;
     setLoading(true);
+    setSubmitError("");
+    setProgressMsg("Creating your account & sending verification OTP...");
+
     try {
-      const response = await api.post("/api/auth/register", formData);
-      const msg = String(response.data);
+      const response = await api.post("/api/auth/register", formData, { timeout: 25000 });
+      const msg = String(response.data || "");
+
       if (msg.toLowerCase().includes("already registered")) {
         toast.error(msg);
-        setLoading(false);
+        setSubmitError(msg);
         return;
       }
-      toast.success(msg);
-      setLoading(false);
+
+      if (msg.toLowerCase().includes("email delivery failed")) {
+        toast.warning("Account created, but email delivery failed. You can resend the OTP on the next screen.");
+        navigate(`/verify-otp?email=${encodeURIComponent(formData.email.trim())}&deliveryFailed=1`);
+        return;
+      }
+
+      toast.success(msg || "OTP Sent Successfully");
       navigate(`/verify-otp?email=${encodeURIComponent(formData.email.trim())}`);
     } catch (error) {
-      toast.error(error.response?.data?.message || error.response?.data || error.message);
+      const status = error.response?.status;
+      let friendly;
+      if (error.code === "ECONNABORTED") {
+        friendly = "Request timed out while waiting for the server. Your details are preserved—please retry.";
+      } else if (status === 502 || status === 503) {
+        friendly = "Server is waking up or temporarily unavailable. Please wait a few seconds and retry.";
+      } else {
+        friendly = error.response?.data?.message || error.response?.data || error.message || "Registration failed.";
+      }
+      setSubmitError(String(friendly));
+      toast.error(String(friendly));
+    } finally {
+      submittingRef.current = false;
       setLoading(false);
+      setProgressMsg("");
     }
   };
 
@@ -146,10 +200,49 @@ function Register() {
 
           {/* Right Panel (3/5) */}
           <div className="md:col-span-3 p-10 md:p-12" style={{ background: "rgba(255,255,255,0.02)" }}>
-            <div className="mb-8">
+            <div className="mb-6">
               <h2 className="text-3xl font-bold text-white mb-2">Create Account ✨</h2>
               <p style={{ color: "rgba(203,213,225,0.6)" }}>Fill in the details to get started</p>
             </div>
+
+            {/* Cold-start / server readiness banner */}
+            {(serverStatus === "checking" || serverStatus === "waking") && (
+              <div className="mb-4 px-4 py-3 rounded-xl text-xs flex items-center gap-2.5 bg-indigo-500/15 border border-indigo-400/30 text-indigo-200">
+                <span className="w-3.5 h-3.5 rounded-full border-2 border-indigo-300 border-t-transparent animate-spin flex-shrink-0" />
+                <span>
+                  {serverStatus === "waking"
+                    ? "Connecting to server... Render free tier may take ~30s to wake up."
+                    : "Connecting to server..."}
+                </span>
+              </div>
+            )}
+
+            {serverStatus === "error" && (
+              <div className="mb-4 px-4 py-3 rounded-xl text-xs flex items-center justify-between gap-3 bg-rose-500/15 border border-rose-400/30 text-rose-200">
+                <span>Unable to reach the server right now.</span>
+                <button
+                  type="button"
+                  onClick={verifyServer}
+                  className="px-3 py-1 rounded-lg bg-rose-500/30 hover:bg-rose-500/40 font-semibold flex-shrink-0"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {submitError && (
+              <div className="mb-4 px-4 py-3 rounded-xl text-xs flex items-center justify-between gap-3 bg-amber-500/15 border border-amber-400/30 text-amber-200">
+                <span>{submitError}</span>
+                <button
+                  type="button"
+                  onClick={() => handleSubmit()}
+                  disabled={loading || serverStatus !== "ready"}
+                  className="px-3 py-1 rounded-lg bg-amber-500/30 hover:bg-amber-500/40 font-semibold flex-shrink-0 disabled:opacity-50"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
@@ -165,6 +258,7 @@ function Register() {
                       <input
                         name={field.name}
                         type={field.type}
+                        value={formData[field.name]}
                         placeholder={field.placeholder}
                         onChange={handleChange}
                         onFocus={(e) => { setFocusedField(field.name); e.target.style.borderColor = "#8b5cf6"; e.target.style.background = "rgba(139,92,246,0.08)"; }}
@@ -179,12 +273,12 @@ function Register() {
               </div>
 
               <button
-                disabled={loading}
+                disabled={loading || serverStatus !== "ready"}
                 className="w-full py-4 rounded-xl font-semibold text-white transition-all duration-300 mt-2"
                 style={{
-                  background: loading ? "rgba(107,114,128,0.3)" : "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
-                  boxShadow: loading ? "none" : "0 4px 20px rgba(102,126,234,0.4)",
-                  cursor: loading ? "not-allowed" : "pointer",
+                  background: loading || serverStatus !== "ready" ? "rgba(107,114,128,0.3)" : "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+                  boxShadow: loading || serverStatus !== "ready" ? "none" : "0 4px 20px rgba(102,126,234,0.4)",
+                  cursor: loading || serverStatus !== "ready" ? "not-allowed" : "pointer",
                 }}
               >
                 {loading ? (
@@ -193,9 +287,9 @@ function Register() {
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
                     </svg>
-                    Creating Account...
+                    {progressMsg || "Creating Account..."}
                   </span>
-                ) : "Create Account →"}
+                ) : serverStatus !== "ready" ? "Connecting to server..." : "Create Account →"}
               </button>
 
               <p className="text-center pt-2" style={{ color: "rgba(203,213,225,0.5)" }}>

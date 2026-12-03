@@ -6,6 +6,7 @@ import com.moneyhad.dto.RegisterRequest;
 import com.moneyhad.dto.ResetPasswordRequest;
 import com.moneyhad.entity.OtpVerification;
 import com.moneyhad.entity.User;
+import com.moneyhad.exception.EmailDeliveryException;
 import com.moneyhad.repository.ExpenseRepository;
 import com.moneyhad.repository.OtpVerificationRepository;
 import com.moneyhad.repository.UserRepository;
@@ -189,5 +190,25 @@ class OtpAndAuthServiceTest {
 
         // 5. Reusing reset token fails
         assertThrows(IllegalArgumentException.class, () -> userService.resetPassword(resetReq));
+    }
+
+    @Test
+    void registrationEmailFailure_savesAccountAndMarksDeliveryFailed() {
+        when(userRepository.findByEmail("bob@example.com")).thenReturn(Optional.empty());
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(otpRepository.save(any(OtpVerification.class))).thenAnswer(inv -> inv.getArgument(0));
+        doThrow(new EmailDeliveryException("Brevo timed out"))
+                .when(emailService).sendVerificationOtp(eq("bob@example.com"), anyString());
+
+        RegisterRequest req = new RegisterRequest();
+        req.setName("Bob");
+        req.setEmail("bob@example.com");
+        req.setPassword("StrongPass1");
+
+        String msg = userService.registerUser(req, "127.0.0.1");
+
+        assertTrue(msg.contains("Account created, but email delivery failed"));
+        assertFalse(msg.contains("OTP Sent Successfully"));
+        verify(userRepository, times(1)).save(any(User.class));
     }
 }

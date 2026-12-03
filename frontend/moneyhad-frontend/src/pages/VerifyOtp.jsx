@@ -9,10 +9,11 @@ import OtpInput from "../components/OtpInput";
 function VerifyOtp() {
   const [searchParams] = useSearchParams();
   const [email, setEmail] = useState(() => searchParams.get("email") || "");
+  const deliveryFailed = searchParams.get("deliveryFailed") === "1";
   const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
-  const [cooldown, setCooldown] = useState(() => (searchParams.get("email") ? 60 : 0));
+  const [cooldown, setCooldown] = useState(() => (searchParams.get("email") && !deliveryFailed ? 60 : 0));
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -92,6 +93,11 @@ function VerifyOtp() {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
+            {deliveryFailed && (
+              <div className="px-4 py-3 rounded-xl text-xs bg-amber-500/15 border border-amber-400/30 text-amber-200">
+                Your account was saved, but the initial OTP email could not be delivered. Tap <strong>Resend OTP</strong> below.
+              </div>
+            )}
             <div>
               <label className="text-xs font-medium mb-1.5 block" style={{ color: "rgba(203,213,225,0.8)" }}>
                 Email Address
@@ -131,8 +137,8 @@ function VerifyOtp() {
               {resending
                 ? "Resending OTP..."
                 : cooldown > 0
-                ? `Resend OTP in ${cooldown}s`
-                : "Resend OTP"}
+                  ? `Resend OTP in ${cooldown}s`
+                  : "Resend OTP"}
             </button>
 
             <p className="text-center text-xs" style={{ color: "rgba(203,213,225,0.55)" }}>

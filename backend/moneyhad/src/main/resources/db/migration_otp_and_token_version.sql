@@ -18,8 +18,12 @@ CREATE TABLE IF NOT EXISTS otp_verifications (
     reset_token_hash        VARCHAR(128),
     reset_token_expires_at  TIMESTAMPTZ,
     reset_token_used        BOOLEAN NOT NULL DEFAULT FALSE,
+    delivery_status         VARCHAR(20) DEFAULT 'PENDING',
     created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE otp_verifications
+    ADD COLUMN IF NOT EXISTS delivery_status VARCHAR(20) DEFAULT 'PENDING';
 
 CREATE INDEX IF NOT EXISTS idx_otp_email_purpose_created
     ON otp_verifications(email, purpose, created_at DESC);
